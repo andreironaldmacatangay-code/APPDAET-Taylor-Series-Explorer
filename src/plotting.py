@@ -25,25 +25,14 @@ def get_reference_function(function):
 
     return reference_functions[function]
 
-
-def get_function_domain(function):
-
-    domains = {
-        "exp": (-2, 2),
-        "ln": (0.5, 1.5),
-        "sin": (-2, 2),
-        "cos": (-2, 2),
-        "tan": (-1, 1)
-    }
-
-    return domains[function]
-
-
 def plot_comparison(function, x, n):
 
     reference_function = get_reference_function(function)
-
-    minimum, maximum = get_function_domain(function)
+    minimum = min(-5, x - 5)
+    maximum = max(5, x + 5)
+    
+    if function == "ln":
+        minimum = max(0.01, minimum)
 
     x_values = np.linspace(minimum, maximum, 200)
 

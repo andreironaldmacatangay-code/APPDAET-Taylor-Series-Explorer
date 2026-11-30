@@ -246,26 +246,7 @@ class TaylorSeriesExplorer:
                 f"The number of terms for {function} "
                 f"must be between {minimum_terms} "
                 f"and {maximum_terms}."
-            )
-
-        # Allowed x range
-        domains = {
-            "exp": (-2, 2),
-            "ln": (0.5, 1.5),
-            "sin": (-2, 2),
-            "cos": (-2, 2),
-            "tan": (-1, 1)
-        }
-
-        minimum_x, maximum_x = domains[function]
-
-        if not minimum_x <= x <= maximum_x:
-            raise ValueError(
-                f"For {function}, x must be between "
-                f"{minimum_x} and {maximum_x}."
-            )
-
-        return function, x, n
+            )   
 
     def calculate(self):
 

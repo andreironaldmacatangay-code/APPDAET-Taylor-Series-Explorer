@@ -49,9 +49,9 @@ def calculate_tangent(x, n):
     if n > len(coefficients):
         raise ValueError("Tangent is limited to 5 terms.")
 
-    if x <= -math.pi / 2 or x >= math.pi / 2:
-        raise ValueError("x must be in the range (-pi/2, pi/2).")
-
+    if function == "tan" and abs(x) >= math.pi / 2:
+        print("Warning: Taylor approximation may not converge at this x.")
+        
     return build_series(
         lambda k: coefficients[k] * x ** (2 * k + 1),
         n
