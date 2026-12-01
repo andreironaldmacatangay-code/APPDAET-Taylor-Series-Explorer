@@ -57,18 +57,31 @@ def plot_comparison(parent, function, x, n):
 
     # Set initial viewing range around selected x
     if function == "ln":
-        half_width = 0.65 * np.sqrt(n)
-        minimum = max(0.01, x - half_width)
-        maximum = x + half_width
+        minimum = 0.01
+        maximum = 2.0
+
+
 
     elif function == "tan":
-        half_width = 1.0
-        minimum = x - half_width
-        maximum = x + half_width
+
+        minimum = max(-1.4, x - 1.0)
+
+        maximum = min(1.4, x + 1.0)
+
+
+    elif function == "sinc":
+
+        minimum = -10
+
+        maximum = 10
+
 
     else:
+
         half_width = min(2.5, max(1.0, 0.65 * np.sqrt(n)))
+
         minimum = x - half_width
+
         maximum = x + half_width
 
     reference_function = get_reference_function(function)
@@ -89,10 +102,15 @@ def plot_comparison(parent, function, x, n):
     # Calculate graph values
     def calculate_graph_values(minimum_x, maximum_x):
 
+        number_of_points = max(
+            3000,
+            min(100000, int((maximum_x - minimum_x) * 500))
+        )
+
         x_values = np.linspace(
             minimum_x,
             maximum_x,
-            1500
+            number_of_points
         )
 
         with np.errstate(
@@ -121,14 +139,20 @@ def plot_comparison(parent, function, x, n):
 
         # Hide tangent asymptotes
         if function == "tan":
+            # Find distance from the nearest vertical asymptote
+            distance_to_asymptote = np.abs(
+                (x_values - np.pi / 2 + np.pi / 2) % np.pi
+                - np.pi / 2
+            )
 
+            # Create a visible gap around each asymptote
             reference_values[
-                np.abs(np.cos(x_values)) < 0.03
-            ] = np.nan
+                distance_to_asymptote < 0.08
+                ] = np.nan
 
             reference_values[
                 np.abs(reference_values) > 50
-            ] = np.nan
+                ] = np.nan
 
         return (
             x_values,

@@ -413,12 +413,12 @@ class TaylorSeriesExplorer:
 
         # Allowed number of terms
         term_limits = {
-            "exp": (1, 12),
-            "ln": (1, 20),
-            "sin": (1, 12),
-            "cos": (1, 12),
-            "tan": (1, 5),
-            "sinc": (1, 20)
+            "exp": (1, 100),
+            "ln": (1, 100),
+            "sin": (1, 100),
+            "cos": (1, 100),
+            "tan": (1, 100),
+            "sinc": (1, 100)
         }
 
         minimum_terms, maximum_terms = term_limits[function]
@@ -483,7 +483,9 @@ class TaylorSeriesExplorer:
             )
 
             # Display symbolic Taylor series
-            expression = get_series_expression(function, n)
+            display_terms = min(n, 5)
+
+            expression = get_series_expression(function, display_terms)
 
             symbol = sp.Symbol("x")
             selected_input = symbolic_input(original_x)
@@ -497,10 +499,16 @@ class TaylorSeriesExplorer:
 
             substituted_expression = sp.simplify(substituted_expression)
 
+            # Add a note if there are more terms than displayed
+            more_terms = (
+                f"\n... ({n - display_terms} more terms not shown)"
+                if n > display_terms else ""
+            )
+
             self.series_label.config(
                 text=(
-                    f"Taylor Series:\n"
-                    f"{expression}\n\n"
+                    f"Taylor Series (first {display_terms} terms):\n"
+                    f"{expression}{more_terms}\n\n"
                     f"Substituting x = {original_x}:\n"
                     f"{sp.sstr(substituted_expression)}"
                 )

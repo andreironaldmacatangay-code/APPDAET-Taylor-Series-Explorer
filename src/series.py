@@ -64,14 +64,24 @@ def calculate_tangent(x, n):
     )
 
 def calculate_quotient(function, x, n):
-
     if function == "sinc":
+        terms = []
+        partial_sums = []
 
-        return build_series(
-            lambda k: ((-1)**k) * x**(2*k)
-            / math.factorial(2*k+1),
-            n
-        )
+        term = 1.0
+        total = 0.0
+
+        for k in range(n):
+            if k == 0:
+                term = 1.0
+            else:
+                term *= -x**2 / ((2*k) * (2*k + 1))
+
+            total += term
+            terms.append(term)
+            partial_sums.append(total)
+
+        return terms, partial_sums
 
     elif function == "exp_quotient":
 
