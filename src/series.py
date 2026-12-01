@@ -1,56 +1,24 @@
 import math
 import sympy as sp
-import re
 
-
-# Convert numbers and pi expressions into numerical values.
-def parse_x_value(value):
-    expression = value.strip()
-
-    if not expression:
-        raise ValueError("Please enter a value for x.")
-
-    if not re.fullmatch(r"[0-9piPI+\-*/().\s]+", expression):
-        raise ValueError("Invalid expression. Examples: pi, pi/2, 3*pi/4.")
-
-    try:
-        parsed = sp.sympify(expression, locals={"pi": sp.pi})
-
-        if parsed.free_symbols or parsed.is_real is not True:
-            raise ValueError("Please enter a valid real number.")
-
-        result = float(parsed.evalf())
-
-        if not math.isfinite(result):
-            raise ValueError("The value of x must be finite.")
-
-        return result
-
-    except (sp.SympifyError, TypeError, ValueError, OverflowError):
-        raise ValueError("Invalid x expression.")
-
-
-# Build individual terms and running partial sums.
 def build_series(term_function, n, start=0):
-    if n < 1:
-        raise ValueError("Number of terms must be at least 1.")
-
     terms = []
     partial_sums = []
-    total = 0.0
+    total = 0
 
     for k in range(start, start + n):
-        term = float(term_function(k))
+        term = term_function(k)
         total += term
+
         terms.append(term)
         partial_sums.append(total)
 
     return terms, partial_sums
 
-
 def calculate_exponential(x, n):
     return build_series(
-        lambda k: x**k / math.factorial(k), n
+        lambda k: x**k / math.factorial(k),
+        n
     )
 
 
@@ -59,7 +27,7 @@ def calculate_logarithm(x, n):
         raise ValueError("Logarithm requires x > 0.")
 
     return build_series(
-        lambda k: ((-1)**(k + 1)) * ((x - 1)**k) / k,
+        lambda k: ((-1)**(k+1)) * ((x-1)**k) / k,
         n,
         start=1
     )
@@ -67,59 +35,89 @@ def calculate_logarithm(x, n):
 
 def calculate_sine(x, n):
     return build_series(
-        lambda k: ((-1)**k) * x**(2*k + 1)
-        / math.factorial(2*k + 1),
+        lambda k: ((-1)**k) * x**(2*k+1) / math.factorial(2*k+1),
         n
     )
 
 
 def calculate_cosine(x, n):
     return build_series(
-        lambda k: ((-1)**k) * x**(2*k)
-        / math.factorial(2*k),
+        lambda k: ((-1)**k) * x**(2*k) / math.factorial(2*k),
         n
     )
-
 
 def calculate_tangent(x, n):
+
     t = sp.Symbol("t")
-    expansion = sp.series(sp.tan(t), t, 0, 2*n).removeO()
+
+    series = sp.series(
+        sp.tan(t),
+        t,
+        0,
+        2*n + 1
+    ).removeO()
 
     return build_series(
-        lambda k: float(expansion.coeff(t, 2*k + 1))
-        * x**(2*k + 1),
+        lambda k: float(series.coeff(t, 2*k+1))
+        * x**(2*k+1),
         n
     )
 
+def calculate_quotient(function, x, n):
 
-# Taylor series for sin(x)/x.
-def calculate_sinc(x, n):
-    return build_series(
-        lambda k: ((-1)**k) * x**(2*k)
-        / math.factorial(2*k + 1),
-        n
-    )
+    if function == "sinc":
 
+        return build_series(
+            lambda k: ((-1)**k) * x**(2*k)
+            / math.factorial(2*k+1),
+            n
+        )
 
-# Complete infinite-series representations.
-def get_series_formula(function):
-    formulas = {
-        "exp": "exp(x) = 1 + x/1! + x^2/2! + x^3/3! + ...",
-        "ln": "ln(x) = (x-1) - (x-1)^2/2 + (x-1)^3/3 - ...",
-        "sin": "sin(x) = x - x^3/3! + x^5/5! - ...",
-        "cos": "cos(x) = 1 - x^2/2! + x^4/4! - ...",
-        "tan": "tan(x) = x + x^3/3 + 2x^5/15 + 17x^7/315 + ...",
-        "sinc": "sin(x)/x = 1 - x^2/3! + x^4/5! - x^6/7! + ..."
-    }
+    elif function == "exp_quotient":
 
-    if function not in formulas:
-        raise ValueError("Unsupported mathematical function.")
+        return build_series(
+            lambda k: x**k / math.factorial(k+1),
+            n
+        )
 
-    return formulas[function]
+    elif function == "cos_quotient":
 
+        return build_series(
+            lambda k: ((-1)**k) * x**(2*k)
+            / math.factorial(2*k+2),
+            n
+        )
 
-# Main calculation dispatcher.
+    elif function == "tan_quotient":
+
+        t = sp.Symbol("t")
+
+        series = sp.series(
+            sp.tan(t) / t,
+            t,
+            0,
+            2*n + 1
+        ).removeO()
+
+        return build_series(
+            lambda k: float(series.coeff(t, 2*k))
+            * x**(2*k),
+            n
+        )
+
+    elif function == "arctan_quotient":
+
+        return build_series(
+            lambda k: ((-1)**k) * x**(2*k)
+            / (2*k+1),
+            n
+        )
+
+    else:
+        raise ValueError("Unknown quotient function.")
+
 def calculate_series(function, x, n):
+
     if function == "exp":
         return calculate_exponential(x, n)
 
@@ -135,8 +133,76 @@ def calculate_series(function, x, n):
     elif function == "tan":
         return calculate_tangent(x, n)
 
-    elif function == "sinc":
-        return calculate_sinc(x, n)
+    elif function in (
+        "sinc",
+        "exp_quotient",
+        "cos_quotient",
+        "tan_quotient",
+        "arctan_quotient"
+    ):
+
+        return calculate_quotient(function, x, n)
 
     else:
         raise ValueError("Unsupported mathematical function.")
+
+
+# SYMBOLIC TAYLOR SERIES DISPLAY
+def get_series_expression(function, n):
+
+    x = sp.Symbol("x")
+
+    if function == "exp":
+
+        expression = sum(
+            x**k / math.factorial(k)
+            for k in range(n)
+        )
+
+    elif function == "ln":
+
+        expression = sum(
+            ((-1)**(k+1)) * (x-1)**k / k
+            for k in range(1, n+1)
+        )
+
+    elif function == "sin":
+
+        expression = sum(
+            ((-1)**k) * x**(2*k+1)
+            / math.factorial(2*k+1)
+            for k in range(n)
+        )
+
+    elif function == "cos":
+
+        expression = sum(
+            ((-1)**k) * x**(2*k)
+            / math.factorial(2*k)
+            for k in range(n)
+        )
+
+    elif function == "sinc":
+
+        expression = sum(
+            ((-1)**k) * x**(2*k)
+            / math.factorial(2*k+1)
+            for k in range(n)
+        )
+
+    elif function == "tan":
+
+        expression = sp.series(
+            sp.tan(x),
+            x,
+            0,
+            2*n + 1
+        ).removeO()
+
+    else:
+
+        raise ValueError(
+            "Symbolic expansion is not available for this function."
+        )
+
+    return sp.sstr(sp.expand(expression))

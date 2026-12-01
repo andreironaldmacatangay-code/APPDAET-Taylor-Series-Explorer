@@ -1,3 +1,4 @@
+
 """
 APPDAET Final Project
 Taylor Series Mathematical Explorer
@@ -5,25 +6,121 @@ Taylor Series Mathematical Explorer
 Main application entry point.
 """
 
+import ast
 import math
+import operator
 import tkinter as tk
 from tkinter import ttk, messagebox
+import sympy as sp
+import textwrap
 
-from series import (
-    calculate_series,
-    parse_x_value,
-    get_series_formula
-)
-
+from series import calculate_series, get_series_expression
 from plotting import plot_comparison
 
+
+# Safely evaluate mathematical input such as pi, pi/2, and 2*pi.
+def evaluate_input(expression):
+    allowed_operators = {
+        ast.Add: operator.add,
+        ast.Sub: operator.sub,
+        ast.Mult: operator.mul,
+        ast.Div: operator.truediv,
+        ast.Pow: operator.pow
+    }
+
+    def evaluate_node(node):
+        if isinstance(node, ast.Constant):
+            if isinstance(node.value, (int, float)):
+                return node.value
+
+        elif isinstance(node, ast.Name):
+            if node.id == "pi":
+                return math.pi
+
+        elif isinstance(node, ast.BinOp):
+            operation = allowed_operators.get(type(node.op))
+
+            if operation is None:
+                raise ValueError("Unsupported mathematical operation.")
+
+            return operation(
+                evaluate_node(node.left),
+                evaluate_node(node.right)
+            )
+
+        elif isinstance(node, ast.UnaryOp):
+            value = evaluate_node(node.operand)
+
+            if isinstance(node.op, ast.USub):
+                return -value
+            elif isinstance(node.op, ast.UAdd):
+                return value
+
+        raise ValueError(
+            "Use numbers and basic operations only. "
+            "You may also use pi."
+        )
+
+    try:
+        parsed = ast.parse(expression.strip(), mode="eval")
+        result = evaluate_node(parsed.body)
+        return float(result)
+
+    except (SyntaxError, ZeroDivisionError, OverflowError):
+        raise ValueError(
+            "Invalid input. Examples: 2, pi, pi/2, or 2*pi."
+        )
+
+
+# Convert mathematical input into an exact SymPy expression.
+def symbolic_input(expression):
+    parsed = ast.parse(expression.strip(), mode="eval")
+
+    def convert(node):
+        if isinstance(node, ast.Constant):
+            if isinstance(node.value, int):
+                return sp.Integer(node.value)
+            elif isinstance(node.value, float):
+                return sp.Float(node.value)
+
+        elif isinstance(node, ast.Name):
+            if node.id == "pi":
+                return sp.pi
+
+        elif isinstance(node, ast.BinOp):
+            left = convert(node.left)
+            right = convert(node.right)
+
+            if isinstance(node.op, ast.Add):
+                return left + right
+            elif isinstance(node.op, ast.Sub):
+                return left - right
+            elif isinstance(node.op, ast.Mult):
+                return left * right
+            elif isinstance(node.op, ast.Div):
+                return left / right
+            elif isinstance(node.op, ast.Pow):
+                return left ** right
+
+        elif isinstance(node, ast.UnaryOp):
+            value = convert(node.operand)
+
+            if isinstance(node.op, ast.USub):
+                return -value
+            elif isinstance(node.op, ast.UAdd):
+                return value
+
+        raise ValueError("Invalid symbolic input.")
+
+    return convert(parsed.body)
 
 class TaylorSeriesExplorer:
 
     def __init__(self, root):
+
         self.root = root
         self.root.title("Taylor Series Mathematical Explorer")
-        self.root.geometry("900x750")
+        self.root.geometry("1050x900")
         self.root.resizable(True, True)
 
         # Input variables
@@ -40,178 +137,247 @@ class TaylorSeriesExplorer:
         title = ttk.Label(
             self.root,
             text="TAYLOR SERIES APPROXIMATION",
-            font=("Arial", 18, "bold")
+            font=("Arial", 20, "bold")
         )
-        title.pack(pady=15)
 
-        # Input section
-        input_frame = ttk.LabelFrame(
+        title.grid(
+            row=0,
+            column=0,
+            columnspan=2,
+            pady=15
+        )
+
+        # Main two-column layout
+        self.root.grid_rowconfigure(1, weight=1)
+
+        self.root.grid_columnconfigure(0, weight=1)
+        self.root.grid_columnconfigure(1, weight=3)
+
+        # LEFT PANEL
+        left_frame = ttk.Frame(self.root, padding=10)
+
+        left_frame.grid(
+            row=1,
+            column=0,
+            sticky="nsew"
+        )
+
+        # RIGHT PANEL - GRAPH
+        graph_frame = ttk.LabelFrame(
             self.root,
-            text="Input Parameters",
-            padding=15
+            text="Interactive Graph Visualization",
+            padding=10
         )
-        input_frame.pack(fill="x", padx=20, pady=10)
 
-        # Function selection
+        graph_frame.grid(
+            row=1,
+            column=1,
+            sticky="nsew",
+            padx=10,
+            pady=10
+        )
+
+        self.graph_frame = graph_frame
+
+        # INPUT PARAMETERS
+        input_frame = ttk.LabelFrame(
+            left_frame,
+            text="Input Parameters",
+            padding=12
+        )
+
+        input_frame.pack(
+            fill="x",
+            pady=8
+        )
+
         ttk.Label(
             input_frame,
             text="Select Function:"
-        ).grid(row=0, column=0, padx=10, pady=8, sticky="w")
+        ).grid(row=0, column=0, sticky="w", pady=6)
 
         function_menu = ttk.Combobox(
             input_frame,
             textvariable=self.function,
             values=["exp", "ln", "sin", "cos", "tan", "sinc"],
             state="readonly",
-            width=20
+            width=15
         )
-        function_menu.grid(row=0, column=1, padx=10, pady=8)
+
+        function_menu.grid(row=0, column=1, padx=5, pady=6)
 
         function_menu.bind(
             "<<ComboboxSelected>>",
             self.update_center
         )
 
-        # Input x
         ttk.Label(
             input_frame,
             text="Input Value (x):"
-        ).grid(row=1, column=0, padx=10, pady=8, sticky="w")
+        ).grid(row=1, column=0, sticky="w", pady=6)
 
         ttk.Entry(
             input_frame,
             textvariable=self.x_value,
-            width=23
-        ).grid(row=1, column=1, padx=10, pady=8)
+            width=18
+        ).grid(row=1, column=1, padx=5, pady=6)
 
-        ttk.Label(
-            input_frame,
-            text="Examples: pi, pi/2, 3*pi/4"
-        ).grid(row=1, column=2, padx=10, pady=8, sticky="w")
-
-        # Center of expansion
         ttk.Label(
             input_frame,
             text="Center of Expansion:"
-        ).grid(row=2, column=0, padx=10, pady=8, sticky="w")
+        ).grid(row=2, column=0, sticky="w", pady=6)
 
         ttk.Entry(
             input_frame,
             textvariable=self.center_value,
-            width=23,
+            width=18,
             state="readonly"
-        ).grid(row=2, column=1, padx=10, pady=8)
+        ).grid(row=2, column=1, padx=5, pady=6)
 
-        # Number of terms
         ttk.Label(
             input_frame,
             text="Number of Terms:"
-        ).grid(row=3, column=0, padx=10, pady=8, sticky="w")
+        ).grid(row=3, column=0, sticky="w", pady=6)
 
         ttk.Entry(
             input_frame,
             textvariable=self.n_value,
-            width=23
-        ).grid(row=3, column=1, padx=10, pady=8)
+            width=18
+        ).grid(row=3, column=1, padx=5, pady=6)
 
-        # Buttons
-        button_frame = ttk.Frame(input_frame)
-        button_frame.grid(
+        ttk.Label(
+            input_frame,
+            text="Examples: pi, pi/2, 2*pi",
+            font=("Arial", 8)
+        ).grid(
             row=4,
             column=0,
-            columnspan=3,
-            pady=15
+            columnspan=2,
+            sticky="w",
+            pady=5
+        )
+
+        button_frame = ttk.Frame(input_frame)
+
+        button_frame.grid(
+            row=5,
+            column=0,
+            columnspan=2,
+            pady=10
         )
 
         ttk.Button(
             button_frame,
-            text="Calculate Approximation",
+            text="Calculate",
             command=self.calculate
-        ).pack(side="left", padx=8)
+        ).pack(
+            side="left",
+            padx=4
+        )
 
         ttk.Button(
             button_frame,
             text="Show Graph",
             command=self.show_graph
-        ).pack(side="left", padx=8)
+        ).pack(
+            side="left",
+            padx=4
+        )
 
-        # Results section
+        # RESULTS
         result_frame = ttk.LabelFrame(
-            self.root,
+            left_frame,
             text="Results",
-            padding=15
+            padding=10
         )
-        result_frame.pack(fill="x", padx=20, pady=10)
 
-        self.formula_label = ttk.Label(
-            result_frame,
-            text="Taylor Series Formula will appear here.",
-            font=("Arial", 10, "italic"),
-            justify="left",
-            wraplength=800
+        result_frame.pack(
+            fill="x",
+            pady=8
         )
-        self.formula_label.pack(anchor="w", pady=5)
 
         self.result_label = ttk.Label(
             result_frame,
-            text="Enter your values and click Calculate Approximation.",
-            font=("Arial", 11),
-            justify="left"
+            text="Enter your values and click Calculate.",
+            font=("Arial", 9),
+            justify="left",
+            wraplength=400
         )
-        self.result_label.pack(anchor="w", pady=5)
 
-        # Term contributions and partial sums
-        table_frame = ttk.LabelFrame(
-            self.root,
-            text="Term Contributions / Running Partial Sums",
-            padding=10
+        self.result_label.pack(
+            anchor="w"
         )
+
+        # TAYLOR SERIES EXPRESSION
+        self.series_label = ttk.Label(
+            result_frame,
+            text="Taylor Series:",
+            font=("Arial", 9),
+            justify="left",
+            wraplength=400
+        )
+
+        self.series_label.pack(
+            anchor="w",
+            pady=8
+        )
+
+        # TERM CONTRIBUTIONS TABLE
+        table_frame = ttk.LabelFrame(
+            left_frame,
+            text="Term Contributions",
+            padding=8
+        )
+
         table_frame.pack(
             fill="both",
             expand=True,
-            padx=20,
-            pady=10
+            pady=8
         )
 
-        columns = ("term", "contribution", "partial_sum")
+        columns = (
+            "term",
+            "contribution",
+            "partial_sum"
+        )
 
         self.table = ttk.Treeview(
             table_frame,
             columns=columns,
             show="headings",
-            height=12
+            height=10
         )
 
         self.table.heading(
             "term",
-            text="Term Number"
+            text="Term"
         )
 
         self.table.heading(
             "contribution",
-            text="Term Contribution"
+            text="Contribution"
         )
 
         self.table.heading(
             "partial_sum",
-            text="Running Partial Sum"
+            text="Partial Sum"
         )
 
         self.table.column(
             "term",
-            width=110,
+            width=55,
             anchor="center"
         )
 
         self.table.column(
             "contribution",
-            width=300,
+            width=135,
             anchor="center"
         )
 
         self.table.column(
             "partial_sum",
-            width=300,
+            width=135,
             anchor="center"
         )
 
@@ -220,7 +386,7 @@ class TaylorSeriesExplorer:
             expand=True
         )
 
-        # Set initial center
+        # INITIAL CENTER OF EXPANSION
         self.update_center()
 
     def update_center(self, event=None):
@@ -233,30 +399,48 @@ class TaylorSeriesExplorer:
     def validate_inputs(self):
 
         function = self.function.get()
-
-        # Convert decimal or pi expression into a number
-        x = parse_x_value(self.x_value.get())
+        original_x = self.x_value.get()
 
         try:
+            x = evaluate_input(original_x)
             n = int(self.n_value.get())
 
-        except ValueError:
+        except ValueError as error:
+            raise ValueError(str(error))
+
+        if not math.isfinite(x):
+            raise ValueError("The value of x must be finite.")
+
+        # Allowed number of terms
+        term_limits = {
+            "exp": (1, 12),
+            "ln": (1, 20),
+            "sin": (1, 12),
+            "cos": (1, 12),
+            "tan": (1, 5),
+            "sinc": (1, 20)
+        }
+
+        minimum_terms, maximum_terms = term_limits[function]
+
+        if not minimum_terms <= n <= maximum_terms:
             raise ValueError(
-                "Please enter a whole number for the number of terms."
+                f"The number of terms for {function} "
+                f"must be between {minimum_terms} "
+                f"and {maximum_terms}."
             )
 
-        if n < 1:
+        if function == "ln" and x <= 0:
             raise ValueError(
-                "The number of terms must be at least 1."
+                "The natural logarithm requires x > 0."
             )
 
-        # Return values needed by calculation and graphing
-        return function, x, n
+        return function, x, n, original_x
 
     def calculate(self):
 
         try:
-            function, x, n = self.validate_inputs()
+            function, x, n, original_x = self.validate_inputs()
 
             # Calculate Taylor series
             terms, partial_sums = calculate_series(
@@ -267,7 +451,7 @@ class TaylorSeriesExplorer:
 
             approximation = partial_sums[-1]
 
-            # Calculate reference value
+            # Reference functions
             reference_functions = {
                 "exp": math.exp,
                 "ln": math.log,
@@ -283,28 +467,83 @@ class TaylorSeriesExplorer:
             reference = reference_functions[function](x)
 
             # Calculate absolute error
-            absolute_error = abs(
-                reference - approximation
-            )
+            absolute_error = abs(reference - approximation)
 
-            # Display infinite-series formula
-            formula = get_series_formula(function)
-
-            self.formula_label.config(
-                text=f"Infinite Taylor Series:\n{formula}"
-            )
-
-            # Display results
+            # Display numerical results
             self.result_label.config(
                 text=(
                     f"Function: {function}\n"
-                    f"Input x: {x:.10f}\n"
+                    f"Input x: {original_x} ({x:.10f})\n"
                     f"Center of Expansion: {self.center_value.get()}\n"
                     f"Number of Terms: {n}\n"
                     f"Taylor Approximation: {approximation:.10f}\n"
                     f"Reference Value: {reference:.10f}\n"
                     f"Absolute Error: {absolute_error:.10f}"
                 )
+            )
+
+            # Display symbolic Taylor series
+            expression = get_series_expression(function, n)
+
+            symbol = sp.Symbol("x")
+            selected_input = symbolic_input(original_x)
+
+            symbolic_expression = sp.sympify(expression)
+
+            substituted_expression = symbolic_expression.subs(
+                symbol,
+                selected_input
+            )
+
+            substituted_expression = sp.simplify(substituted_expression)
+
+            self.series_label.config(
+                text=(
+                    f"Taylor Series:\n"
+                    f"{expression}\n\n"
+                    f"Substituting x = {original_x}:\n"
+                    f"{sp.sstr(substituted_expression)}"
+                )
+            )
+
+            # Convert selected input into an exact symbolic expression
+            symbol = sp.Symbol("x")
+
+            selected_input = symbolic_input(original_x)
+
+            # Substitute the selected input into the Taylor polynomial
+            symbolic_expression = sp.sympify(expression)
+
+            substituted_expression = symbolic_expression.subs(
+                symbol,
+                selected_input
+            )
+
+            substituted_expression = sp.simplify(
+                substituted_expression
+            )
+
+            # Format both expressions
+            general_series = textwrap.fill(
+                sp.sstr(sp.sympify(expression)),
+                width=28
+            )
+
+            substituted_series = textwrap.fill(
+                sp.sstr(substituted_expression),
+                width=28
+            )
+
+            self.series_label.config(
+                text=(
+                    f"Taylor Series:\n"
+                    f"{general_series}\n\n"
+                    f"Substituting x = {original_x}:\n"
+                    f"{substituted_series}"
+                ),
+                font=("Consolas", 9),
+                wraplength=430,
+                justify="left"
             )
 
             # Clear previous table entries
@@ -330,16 +569,17 @@ class TaylorSeriesExplorer:
         except (ValueError, OverflowError, ZeroDivisionError) as error:
 
             messagebox.showerror(
-                "Calculation Error",
+                "Invalid Input",
                 str(error)
             )
 
     def show_graph(self):
 
         try:
-            function, x, n = self.validate_inputs()
+            function, x, n, original_x = self.validate_inputs()
 
             plot_comparison(
+                self.graph_frame,
                 function,
                 x,
                 n
