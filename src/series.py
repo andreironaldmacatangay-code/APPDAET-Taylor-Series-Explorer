@@ -1,4 +1,5 @@
 import math
+import sympy as sp
 
 def build_series(term_function, n, start=0):
     terms = []
@@ -13,53 +14,97 @@ def build_series(term_function, n, start=0):
         partial_sums.append(total)
 
     return terms, partial_sums
+
 def calculate_exponential(x, n):
-    """Calculate e^x using the Maclaurin series."""
-
-    return build_series(lambda k: (x ** k) / math.factorial(k), n)
-
-def calculate_logarithm(x, n):
-    """Calculate ln(x) using the Taylor series centered at 1."""
-    
-    if x <= 0:
-        raise ValueError("x must be greater than 0 for ln(x).")
-
-    return build_series(lambda k: ((-1) ** (k + 1)) * ((x - 1) ** k) / k, n, start=1)
-   
-
-def calculate_sine(x, n):
-    """Calculate sin(x) using the Maclaurin series."""
-
-    return build_series(lambda k: ((-1) ** k) * (x ** (2 * k + 1)) / math.factorial(2 * k + 1), n)
-
-def calculate_cosine(x, n):
-    """Calculate cos(x) using the Maclaurin series."""
-
-    return build_series(lambda k: ((-1) ** k) * (x ** (2 * k)) / math.factorial(2 * k), n)
-def calculate_tangent(x, n):
-    """Calculate tan(x) using the first five Taylor terms."""
-    coefficients = [
-        1,
-        1 / 3,
-        2 / 15,
-        17 / 315,
-        62 / 2835
-    ]
-
-    if n > len(coefficients):
-        raise ValueError("Tangent is limited to 5 terms.")
-
-    if function == "tan" and abs(x) >= math.pi / 2:
-        print("Warning: Taylor approximation may not converge at this x.")
-        
     return build_series(
-        lambda k: coefficients[k] * x ** (2 * k + 1),
+        lambda k: x**k / math.factorial(k),
         n
     )
-   
+
+
+def calculate_logarithm(x, n):
+    if x <= 0:
+        raise ValueError("Logarithm requires x > 0.")
+
+    return build_series(
+        lambda k: ((-1)**(k+1)) * ((x-1)**k) / k,
+        n,
+        start=1
+    )
+
+
+def calculate_sine(x, n):
+    return build_series(
+        lambda k: ((-1)**k) * x**(2*k+1) / math.factorial(2*k+1),
+        n
+    )
+
+
+def calculate_cosine(x, n):
+    return build_series(
+        lambda k: ((-1)**k) * x**(2*k) / math.factorial(2*k),
+        n
+    )
+
+def calculate_tangent(x, n):
+    t = sp.Symbol("t")
+
+    series = sp.series(
+        sp.tan(t),
+        t,
+        0,
+        2*n
+    ).removeO()
+
+    return build_series(
+        lambda k: float(series.coeff(t, 2*k+1)) * x**(2*k+1),
+        n
+    )
+
+def calculate_quotient(function, x, n):
+
+    if function == "sinc":
+        return build_series(
+            lambda k: ((-1)**k) * x**(2*k) / math.factorial(2*k+1),
+            n
+        )
+
+    elif function == "exp_quotient":
+        return build_series(
+            lambda k: x**k / math.factorial(k+1),
+            n
+        )
+
+    elif function == "cos_quotient":
+        return build_series(
+            lambda k: ((-1)**k) * x**(2*k) / math.factorial(2*k+2),
+            n
+        )
+
+    elif function == "tan_quotient":
+        t = sp.Symbol("t")
+        series = sp.series(
+            sp.tan(t) / t,
+            t,
+            0,
+            2*n
+        ).removeO()
+
+        return build_series(
+            lambda k: float(series.coeff(t, 2*k)) * x**(2*k),
+            n
+        )
+
+    elif function == "arctan_quotient":
+        return build_series(
+            lambda k: ((-1)**k) * x**(2*k) / (2*k+1),
+            n
+        )
+
+    else:
+        raise ValueError("Unknown quotient function.")
 
 def calculate_series(function, x, n):
-    """Select the appropriate series calculation."""
 
     if function == "exp":
         return calculate_exponential(x, n)
@@ -75,6 +120,15 @@ def calculate_series(function, x, n):
 
     elif function == "tan":
         return calculate_tangent(x, n)
+
+    elif function in (
+        "sinc",
+        "exp_quotient",
+        "cos_quotient",
+        "tan_quotient",
+        "arctan_quotient"
+    ):
+        return calculate_quotient(function, x, n)
 
     else:
         raise ValueError("Unsupported mathematical function.")
