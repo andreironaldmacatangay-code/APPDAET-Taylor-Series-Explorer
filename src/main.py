@@ -1,4 +1,3 @@
-
 """
 APPDAET Final Project
 Taylor Series Mathematical Explorer
@@ -10,15 +9,21 @@ import math
 import tkinter as tk
 from tkinter import ttk, messagebox
 
-from series import calculate_series
+from series import (
+    calculate_series,
+    parse_x_value,
+    get_series_formula
+)
+
 from plotting import plot_comparison
+
 
 class TaylorSeriesExplorer:
 
     def __init__(self, root):
         self.root = root
         self.root.title("Taylor Series Mathematical Explorer")
-        self.root.geometry("850x700")
+        self.root.geometry("900x750")
         self.root.resizable(True, True)
 
         # Input variables
@@ -56,7 +61,7 @@ class TaylorSeriesExplorer:
         function_menu = ttk.Combobox(
             input_frame,
             textvariable=self.function,
-            values=["exp", "ln", "sin", "cos", "tan"],
+            values=["exp", "ln", "sin", "cos", "tan", "sinc"],
             state="readonly",
             width=20
         )
@@ -78,6 +83,11 @@ class TaylorSeriesExplorer:
             textvariable=self.x_value,
             width=23
         ).grid(row=1, column=1, padx=10, pady=8)
+
+        ttk.Label(
+            input_frame,
+            text="Examples: pi, pi/2, 3*pi/4"
+        ).grid(row=1, column=2, padx=10, pady=8, sticky="w")
 
         # Center of expansion
         ttk.Label(
@@ -109,7 +119,7 @@ class TaylorSeriesExplorer:
         button_frame.grid(
             row=4,
             column=0,
-            columnspan=2,
+            columnspan=3,
             pady=15
         )
 
@@ -133,13 +143,22 @@ class TaylorSeriesExplorer:
         )
         result_frame.pack(fill="x", padx=20, pady=10)
 
+        self.formula_label = ttk.Label(
+            result_frame,
+            text="Taylor Series Formula will appear here.",
+            font=("Arial", 10, "italic"),
+            justify="left",
+            wraplength=800
+        )
+        self.formula_label.pack(anchor="w", pady=5)
+
         self.result_label = ttk.Label(
             result_frame,
             text="Enter your values and click Calculate Approximation.",
             font=("Arial", 11),
             justify="left"
         )
-        self.result_label.pack(anchor="w")
+        self.result_label.pack(anchor="w", pady=5)
 
         # Term contributions and partial sums
         table_frame = ttk.LabelFrame(
@@ -160,7 +179,7 @@ class TaylorSeriesExplorer:
             table_frame,
             columns=columns,
             show="headings",
-            height=10
+            height=12
         )
 
         self.table.heading(
@@ -186,13 +205,13 @@ class TaylorSeriesExplorer:
 
         self.table.column(
             "contribution",
-            width=250,
+            width=300,
             anchor="center"
         )
 
         self.table.column(
             "partial_sum",
-            width=250,
+            width=300,
             anchor="center"
         )
 
@@ -215,38 +234,24 @@ class TaylorSeriesExplorer:
 
         function = self.function.get()
 
+        # Convert decimal or pi expression into a number
+        x = parse_x_value(self.x_value.get())
+
         try:
-            x = float(self.x_value.get())
             n = int(self.n_value.get())
 
         except ValueError:
             raise ValueError(
-                "Please enter a valid number for x "
-                "and a whole number for the number of terms."
+                "Please enter a whole number for the number of terms."
             )
 
-        if not math.isfinite(x):
+        if n < 1:
             raise ValueError(
-                "The value of x must be finite."
+                "The number of terms must be at least 1."
             )
 
-        # Allowed number of terms
-        term_limits = {
-            "exp": (1, 12),
-            "ln": (1, 20),
-            "sin": (1, 12),
-            "cos": (1, 12),
-            "tan": (1, 5)
-        }
-
-        minimum_terms, maximum_terms = term_limits[function]
-
-        if not minimum_terms <= n <= maximum_terms:
-            raise ValueError(
-                f"The number of terms for {function} "
-                f"must be between {minimum_terms} "
-                f"and {maximum_terms}."
-            )   
+        # Return values needed by calculation and graphing
+        return function, x, n
 
     def calculate(self):
 
@@ -268,7 +273,11 @@ class TaylorSeriesExplorer:
                 "ln": math.log,
                 "sin": math.sin,
                 "cos": math.cos,
-                "tan": math.tan
+                "tan": math.tan,
+                "sinc": lambda value: (
+                    1.0 if value == 0
+                    else math.sin(value) / value
+                )
             }
 
             reference = reference_functions[function](x)
@@ -278,20 +287,23 @@ class TaylorSeriesExplorer:
                 reference - approximation
             )
 
+            # Display infinite-series formula
+            formula = get_series_formula(function)
+
+            self.formula_label.config(
+                text=f"Infinite Taylor Series:\n{formula}"
+            )
+
             # Display results
             self.result_label.config(
                 text=(
                     f"Function: {function}\n"
-                    f"Input x: {x}\n"
-                    f"Center of Expansion: "
-                    f"{self.center_value.get()}\n"
+                    f"Input x: {x:.10f}\n"
+                    f"Center of Expansion: {self.center_value.get()}\n"
                     f"Number of Terms: {n}\n"
-                    f"Taylor Approximation: "
-                    f"{approximation:.10f}\n"
-                    f"Reference Value: "
-                    f"{reference:.10f}\n"
-                    f"Absolute Error: "
-                    f"{absolute_error:.10f}"
+                    f"Taylor Approximation: {approximation:.10f}\n"
+                    f"Reference Value: {reference:.10f}\n"
+                    f"Absolute Error: {absolute_error:.10f}"
                 )
             )
 
@@ -315,10 +327,10 @@ class TaylorSeriesExplorer:
                     )
                 )
 
-        except (ValueError, OverflowError) as error:
+        except (ValueError, OverflowError, ZeroDivisionError) as error:
 
             messagebox.showerror(
-                "Invalid Input",
+                "Calculation Error",
                 str(error)
             )
 
@@ -333,10 +345,10 @@ class TaylorSeriesExplorer:
                 n
             )
 
-        except (ValueError, OverflowError) as error:
+        except (ValueError, OverflowError, ZeroDivisionError) as error:
 
             messagebox.showerror(
-                "Invalid Input",
+                "Graph Error",
                 str(error)
             )
 
